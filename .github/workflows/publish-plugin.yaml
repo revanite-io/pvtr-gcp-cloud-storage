@@ -43,7 +43,7 @@ jobs:
       # ci_publishers trusted publisher for the privateer namespace.
       id-token: write
     env:
-      PVTR_VERSION: v0.24.0
+      PVTR_VERSION: v0.27.1
       PVTR_HUB_URL: ${{ inputs.hub-url }}
     steps:
       - uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
