@@ -7,11 +7,11 @@ A [Privateer](https://github.com/privateerproj/privateer-sdk) plugin that evalua
 
 ## Overview
 
-This plugin connects to a GCS bucket and evaluates its configuration against the Common Cloud Controls (CCC) Object Storage catalog. It checks encryption, access control, versioning, retention, immutability, logging, and policy compliance — producing a structured report of passed, failed, and review-needed controls.
+This plugin connects to a GCS bucket and evaluates its configuration against the Common Cloud Controls (CCC) Object Storage catalog. It checks encryption, public access, versioning, retention, lifecycle rules, location, logging, and Organization Policy constraints — producing a structured report of passed, failed, and review-needed controls.
 
 ## Prerequisites
 
-- Go 1.26.2 or later
+- Go 1.27.5 or later
 - A GCP project with a Cloud Storage bucket to evaluate
 - GCP credentials (one of the following):
   - An active `gcloud auth application-default login` session
@@ -26,7 +26,19 @@ The plugin performs read-only operations. Minimum required roles:
 |------|-------|--------|
 | `roles/storage.objectViewer` | Bucket or project | Read bucket data, object metadata, and object data |
 | `roles/storage.legacyBucketReader` | Bucket or project | Read bucket metadata including IAM policy and logging config |
-| `roles/orgpolicy.policyViewer` | Project or organization | Read the effective `gcp.restrictCmekCryptoKeyProjects` constraint for the CN01 KMS key trust checks (optional; without it those checks report NeedsReview) |
+| `roles/orgpolicy.policyViewer` | Project or organization | Read the effective constraints listed below (optional; without it the checks that use them report Needs Review) |
+
+The plugin reads these Organization Policy constraints:
+
+| Constraint | Used by |
+|------------|---------|
+| `gcp.restrictCmekCryptoKeyProjects` | ObjStor CN01 |
+| `storage.publicAccessPrevention` | ObjStor CN09, CN15; Core CN03, CN05 |
+| `storage.secureHttpTransport` | Core CN01 |
+| `gcp.restrictTLSVersion`, `gcp.restrictTLSCipherSuites` | Core CN01 |
+| `gcp.resourceLocations` | Core CN06, CN10 |
+
+The bucket's ACLs are only visible with the `storage.buckets.getIamPolicy` permission. It is optional; without it the plugin cannot report public ACL entries.
 
 ## Installation
 
@@ -57,7 +69,7 @@ services:
   myService1:
     plugin: pvtr-gcp-cloud-storage
     policy:
-      catalogs: ["CCC.ObjStor"]
+      catalogs: ["CCC.ObjStor.Controls"]
     vars:
       bucketname: my-gcs-bucket-name
 ```
@@ -90,9 +102,9 @@ make build
 
 ## Controls Evaluated
 
-The plugin evaluates controls from the CCC.ObjStor catalog:
+The plugin evaluates the CCC Object Storage catalog, v2026.11, and the CCC Core controls it imports. Both catalogs are embedded in the plugin. Requirements the collected data does not show report Needs Review, with what to confirm.
 
-### CCC.ObjStor (Object Storage)
+### CCC.ObjStor.Controls (Object Storage)
 
 | Control | Description |
 |---------|-------------|
@@ -101,8 +113,33 @@ The plugin evaluates controls from the CCC.ObjStor catalog:
 | CN03 | Bucket deletion recovery and retention policy immutability |
 | CN04 | Default retention policies |
 | CN05 | Object versioning |
-| CN06 | Access logging |
 | CN07 | MFA deletion protection |
+| CN08 | Constraints on signed URLs |
+| CN09 | Public access prevention |
+| CN10 | Storage class transitions |
+| CN11 | Noncurrent version expiry |
+| CN12 | CORS origins |
+| CN13 | Retention lock period |
+| CN14 | Access to organization-owned buckets only |
+| CN15 | Listing needs authorization |
+
+### CCC.Core.Controls (imported)
+
+| Control | Description |
+|---------|-------------|
+| CN01 | TLS 1.3 only, and no unencrypted HTTP |
+| CN02 | Encryption at rest |
+| CN03 | Authentication for the console and the API |
+| CN04 | Logging of changes and reads |
+| CN05 | Unauthorized and anonymous requests refused |
+| CN06 | Bucket in an approved location |
+| CN07 | Enumeration logged and alerted on |
+| CN08 | Data stored in more than one zone |
+| CN09 | Logs kept apart from the bucket |
+| CN10 | Replication to approved destinations |
+| CN11 | Encryption key protection |
+| CN14 | Recent, immutable backups |
+| CN16 | Alerts on protective configuration changes |
 
 ## Development
 
