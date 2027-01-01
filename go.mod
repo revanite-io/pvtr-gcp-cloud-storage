@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	cloud.google.com/go/orgpolicy v1.23.0
-	cloud.google.com/go/storage v1.71.1
+	cloud.google.com/go/storage v1.72.0
 	github.com/gemaraproj/go-gemara v0.13.0
 	github.com/privateerproj/privateer-sdk v1.38.4
 	go.yaml.in/yaml/v3 v3.0.6
