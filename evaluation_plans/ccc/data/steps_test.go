@@ -253,8 +253,13 @@ func TestRetentionPolicyLocked(t *testing.T) {
 			wantResult: gemara.Failed,
 		},
 		{
-			name:       "nil Retention returns Unknown",
+			name:       "no policy returns Failed",
 			payload:    d.Payload{},
+			wantResult: gemara.Failed,
+		},
+		{
+			name:       "malformed payload returns Unknown",
+			payload:    "not a payload",
 			wantResult: gemara.Unknown,
 		},
 	}

@@ -131,7 +131,7 @@ func BucketDeletionRecoverable(payloadData any) (result gemara.Result, message s
 	return gemara.Passed, "Versioning and soft delete are configured, allowing object recovery after deletion", confidence
 }
 
-// RetentionPolicyLocked verifies that the retention policy is locked and cannot be modified.
+// RetentionPolicyLocked verifies that the bucket has a retention policy, and that it is locked and cannot be modified.
 func RetentionPolicyLocked(payloadData any) (result gemara.Result, message string, confidence gemara.ConfidenceLevel) {
 	payload, message := reusable_steps.VerifyPayload(payloadData)
 	if message != "" {
@@ -139,7 +139,7 @@ func RetentionPolicyLocked(payloadData any) (result gemara.Result, message strin
 	}
 
 	if payload.Retention == nil {
-		return gemara.Unknown, "Retention policy not configured", confidence
+		return gemara.Failed, "No retention policy is configured, so there is no locked policy", confidence
 	}
 
 	if payload.Retention.RetentionPeriodSeconds <= 0 {
