@@ -253,8 +253,26 @@ func TestRetentionPolicyLocked(t *testing.T) {
 			wantResult: gemara.Failed,
 		},
 		{
-			name:       "nil Retention returns Unknown",
+			name:       "no policy returns Failed",
 			payload:    d.Payload{},
+			wantResult: gemara.Failed,
+		},
+		{
+			name:       "no policy with object retention enabled returns NeedsReview",
+			payload:    d.Payload{ObjectRetentionEnabled: true},
+			wantResult: gemara.NeedsReview,
+		},
+		{
+			name: "not locked with object retention enabled returns Failed",
+			payload: d.Payload{
+				Retention:              &d.RetentionData{RetentionPeriodSeconds: 86400, IsLocked: false},
+				ObjectRetentionEnabled: true,
+			},
+			wantResult: gemara.Failed,
+		},
+		{
+			name:       "malformed payload returns Unknown",
+			payload:    "not a payload",
 			wantResult: gemara.Unknown,
 		},
 	}
