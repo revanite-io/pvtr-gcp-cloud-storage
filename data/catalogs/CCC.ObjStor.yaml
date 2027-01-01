@@ -1,0 +1,863 @@
+title: CCC Object Storage Controls
+metadata:
+    id: CCC.ObjStor.Controls
+    type: ControlCatalog
+    gemara-version: v1.5.0
+    version: v2026.11
+    description: Controls for Object Storage technologies, as defined by the FINOS Common Cloud Controls project.
+    author:
+        id: FINOS-CCC
+        name: FINOS Common Cloud Controls
+        type: Human
+    mapping-references:
+        - id: CCC.Core.Controls
+          title: CCC Core Controls
+          version: v2026.11
+          url: https://grc.store/finos-ccc/ccc.core.controls
+        - id: CCC.Core.Threats
+          title: CCC Core Threats
+          version: v2026.11
+          url: https://grc.store/finos-ccc/ccc.core.threats
+        - id: CCC.ObjStor.Threats
+          title: CCC Object Storage Threats
+          version: v2026.11
+          url: https://grc.store/finos-ccc/ccc.objstor.threats
+        - id: CCM
+          title: Cloud Controls Matrix
+          version: v4.0
+          description: |
+            The Cloud Controls Matrix (CCM) is a cybersecurity framework developed
+            by the Cloud Security Alliance (CSA) to provide a structured and
+            standardized set of security controls for cloud computing environments.
+            The primary purpose of CCM is to help organizations assess the overall
+            security posture of their cloud infrastructure and services.
+          url: https://csf.tools/reference/cloud-controls-matrix/v4-0/
+    applicability-groups:
+        - id: tlp-amber
+          title: TLP:AMBER
+          description: Traffic Light Protocol sharing boundary TLP:AMBER.
+        - id: tlp-red
+          title: TLP:RED
+          description: Traffic Light Protocol sharing boundary TLP:RED.
+        - id: tlp-clear
+          title: TLP:CLEAR
+          description: Traffic Light Protocol sharing boundary TLP:CLEAR.
+        - id: tlp-green
+          title: TLP:GREEN
+          description: Traffic Light Protocol sharing boundary TLP:GREEN.
+controls:
+    - id: CCC.ObjStor.CN01
+      title: Prevent Requests to Buckets or Objects with Untrusted KMS Keys
+      objective: |
+        Prevent any requests to object storage buckets or objects using
+        untrusted KMS keys to protect against unauthorized data encryption,
+        or sensitive data decryption.
+      group: Encryption
+      assessment-requirements:
+        - id: CCC.ObjStor.CN01.AR01
+          text: |
+            When a request is made to read a bucket, the service
+            MUST prevent any request using KMS keys not listed as trusted by
+            the organization.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN01.AR02
+          text: |
+            When a request is made to read an object, the service
+            MUST prevent any request using KMS keys not listed as trusted by
+            the organization.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN01.AR03
+          text: |
+            When a request is made to write to a bucket, the service MUST
+            prevent any request using KMS keys not listed as trusted by the
+            organization.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN01.AR04
+          text: |
+            When a request is made to write to an object, the service MUST
+            prevent any request using KMS keys not listed as trusted by the
+            organization.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: IAM-01
+              remarks: IAM Policy and Procedures
+            - reference-id: IAM-03
+              remarks: Identity Inventory (system identities and level of access)
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH01
+              remarks: Access is Granted to Unauthorized Users
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+            - reference-id: CCC.Core.TH18
+              remarks: Encryption Key is Misused
+          reference-id: CCC.Core.Threats
+        - entries:
+            - reference-id: CCC.ObjStor.TH04
+              remarks: Objects are Encrypted with Keys Outside Organizational Control
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN03
+      title: Prevent Bucket Deletion Through Irrevocable Bucket Retention Policy
+      objective: |
+        Ensure that object storage bucket is not deleted after creation,
+        and that the preventative measure cannot be unset.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN03.AR01
+          text: |
+            When an object storage bucket deletion is attempted, the bucket MUST be
+            fully recoverable for a set time-frame after deletion is requested.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN03.AR02
+          text: |
+            When an attempt is made to modify the retention policy for an object
+            storage bucket, the service MUST prevent the policy from being modified.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+          reference-id: CCC.Core.Threats
+        - entries:
+            - reference-id: CCC.ObjStor.TH08
+              remarks: Object Immutability is Bypassed or Expires Prematurely
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN04
+      title: Apply a Default Retention Policy to All Objects
+      objective: |
+        Ensure that all objects stored in the object storage system have a
+        retention policy applied by default, preventing premature deletion
+        or modification of objects.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN04.AR01
+          text: |
+            When an object is uploaded to the object storage system, the object
+            MUST automatically receive a default retention policy that prevents
+            premature deletion or modification.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN04.AR02
+          text: |
+            When an attempt is made to delete or modify an object that is subject
+            to an active retention policy, the service MUST prevent the action
+            from being completed.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+          reference-id: CCC.Core.Threats
+        - entries:
+            - reference-id: CCC.ObjStor.TH08
+              remarks: Object Immutability is Bypassed or Expires Prematurely
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN05
+      title: Enable Versioning for All Objects in the Bucket
+      objective: |
+        Ensure that versioning is enabled for all objects stored in the object
+        storage bucket to enable recovery of previous versions of objects in
+        case of loss or corruption.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN05.AR01
+          text: |
+            When an object is uploaded to the object storage bucket, the object
+            MUST be stored with a unique identifier.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN05.AR02
+          text: |
+            When an object is modified, the service MUST assign a new unique
+            identifier to the modified object to differentiate it from the
+            previous version.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN05.AR03
+          text: |
+            When an object is modified, the service MUST allow for recovery
+            of previous versions of the object.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN05.AR04
+          text: |
+            When an object is deleted, the service MUST retain other versions of
+            the object to allow for recovery of previous versions.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+          reference-id: CCC.Core.Threats
+      state: Active
+    - id: CCC.ObjStor.CN07
+      title: Require Multi-Factor Authentication for Object Deletion
+      objective: |
+        Ensure that deletion of objects stored in the object storage system is
+        protected by multi-factor authentication (MFA), reducing the risk of
+        accidental, unauthorized, or compromised-credential–based data destruction.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN07.AR01
+          text: |
+            When a bucket is created, MFA deletion protection MUST be enabled on
+            it.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            On Azure and GCS, which have no MFA delete, enable soft delete and
+            object versioning on the bucket as the substitute.
+          state: Active
+        - id: CCC.ObjStor.CN07.AR02
+          text: |
+            When MFA deletion protection is enabled on a bucket or object
+            namespace, the service MUST deny any deletion request from an identity
+            that has not satisfied the MFA requirement at the time of the request.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            On Azure and GCS, which have no MFA delete, enable soft delete and
+            object versioning on the bucket as the substitute.
+          state: Active
+        - id: CCC.ObjStor.CN07.AR03
+          text: |
+            When an attempt is made to delete an object, the service's audit logs MUST
+            clearly record each deletion attempt, including whether MFA was required
+            and whether validation was met.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: MFA enforcement strengthens data retention and deletion control
+            - reference-id: IAM-12
+              remarks: MFA required for privileged or destructive operations
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH01
+              remarks: Access is Granted to Unauthorized Users
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+            - reference-id: CCC.Core.TH17
+              remarks: Responses are Generated for Unauthorized Requests
+          reference-id: CCC.Core.Threats
+      state: Active
+    - id: CCC.ObjStor.CN02
+      title: Enforce Bucket-Level-Only Access to Prevent Inconsistent Permissions
+      objective: |
+        Ensure that a bucket-level-only access policy is enforced across all
+        object storage buckets. This prevents the use of ad-hoc or
+        inconsistent object-level permissions, ensuring centralized,
+        consistent, and secure access management in accordance with the
+        principle of least privilege.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN02.AR01
+          text: |
+            When a permission set is allowed for an object in a bucket, the
+            service MUST allow the same permission set to access all objects
+            in the same bucket.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+        - id: CCC.ObjStor.CN02.AR02
+          text: |
+            When a permission set is denied for an object in a bucket, the
+            service MUST deny the same permission set to access all objects
+            in the same bucket.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: IAM-08
+              remarks: User Access Review
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH01
+              remarks: Access is Granted to Unauthorized Users
+          reference-id: CCC.Core.Threats
+        - entries:
+            - reference-id: CCC.ObjStor.TH06
+              remarks: Object-Level Permissions Diverge from Bucket Policy
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN08
+      title: Enforce Constraints on Pre-Signed URL Generation
+      objective: |
+        Ensure that pre-signed URLs are generated with minimum necessary
+        permissions, limited expiry durations, and auditable generation
+        events to prevent unauthorized access through leaked or overly
+        permissive URLs.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN08.AR01
+          text: |
+            When a pre-signed URL is generated, the service MUST enforce a
+            maximum expiry duration that does not exceed an
+            organization-defined threshold.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Configure a maximum TTL policy for pre-signed URLs. For sensitive
+            data, consider expiry durations of 15 minutes or less. Review and
+            adjust thresholds based on operational requirements.
+          state: Active
+        - id: CCC.ObjStor.CN08.AR02
+          text: |
+            When a pre-signed URL is generated, the service MUST restrict
+            the URL scope to a single object, preventing broad access grants.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Ensure application logic generates URLs scoped to individual
+            objects. Avoid wildcard or prefix-based URL generation that could
+            expose multiple objects.
+          state: Active
+        - id: CCC.ObjStor.CN08.AR03
+          text: |
+            When a pre-signed URL is generated, the service MUST publish an
+            auditable log entry that includes the generating identity, the
+            target resource, the granted permissions, and the expiry time.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Enable logging for all pre-signed URL generation events. Integrate
+            these logs with existing SIEM or monitoring systems for anomaly
+            detection.
+          state: Active
+        - id: CCC.ObjStor.CN08.AR04
+          text: |
+            When a pre-signed URL is generated, the service MUST restrict
+            generation to identities that have explicit permission to create
+            pre-signed URLs, separate from their permission to access the
+            underlying object.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Implement a dedicated IAM permission for pre-signed URL generation
+            rather than implicitly granting this capability to all entities
+            with object-level access.
+          state: Active
+        - id: CCC.ObjStor.CN08.AR05
+          text: |
+            When a pre-signed URL is generated, the service MUST restrict
+            the URL to a single operation (read or write).
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Generate separate URLs for upload and download. Never issue a URL
+            whose signature covers more than one HTTP method.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: IAM-01
+              remarks: IAM Policy and Procedures
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+            - reference-id: LOG-08
+              remarks: Log Records
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH02
+              remarks: Pre-Signed URLs are Leaked or Over-Scoped
+            - reference-id: CCC.ObjStor.TH12
+              remarks: Untrusted Content is Written to Buckets
+          reference-id: CCC.ObjStor.Threats
+        - entries:
+            - reference-id: CCC.Core.TH01
+              remarks: Access is Granted to Unauthorized Users
+          reference-id: CCC.Core.Threats
+      state: Active
+    - id: CCC.ObjStor.CN09
+      title: Block Public Access by Default
+      objective: |
+        Ensure that all buckets and objects are protected from public
+        (unauthenticated or anonymous) access by default, requiring explicit
+        and auditable action to override.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN09.AR01
+          text: |
+            When a bucket is created, the service MUST enable a public access
+            block that prevents any policy or ACL from granting public access
+            to the bucket or its objects.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Enable account-level or organization-level public access block
+            settings to ensure all new buckets inherit this protection by
+            default.
+          state: Active
+        - id: CCC.ObjStor.CN09.AR02
+          text: |
+            When an attempt is made to modify a bucket policy or ACL to grant
+            public access, the service MUST deny the modification unless the
+            public access block has been explicitly disabled.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Configure preventative controls at the organization level so that
+            individual bucket owners cannot bypass the public access block
+            without elevated approval.
+          state: Active
+        - id: CCC.ObjStor.CN09.AR03
+          text: |
+            When an attempt is made to disable the public access block, the
+            service MUST require explicit approval from an identity with
+            elevated privileges.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Implement an approval workflow or secondary authorization
+            requirement for disabling public access blocks. Alerting on the
+            change is covered by CCC.Core.CN16.
+          state: Active
+        - id: CCC.ObjStor.CN09.AR04
+          text: |
+            When an attempt is made to disable the public access block on a
+            bucket holding objects classified at TLP:AMBER or TLP:RED, the
+            service MUST deny it.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Use service control policies or organization-level guardrails to
+            permanently enforce public access blocks on buckets containing
+            sensitive data.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-07
+              remarks: Data Protection by Design and Default
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+            - reference-id: IAM-01
+              remarks: IAM Policy and Procedures
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.Core.TH01
+              remarks: Access is Granted to Unauthorized Users
+            - reference-id: CCC.Core.TH17
+              remarks: Responses are Generated for Unauthorized Requests
+          reference-id: CCC.Core.Threats
+      state: Active
+    - id: CCC.ObjStor.CN10
+      title: Restrict Storage Class Transitions to Approved Tiers
+      objective: |
+        Ensure that objects cannot be transitioned to storage classes with
+        lower durability or availability guarantees without explicit
+        authorization, preventing degradation of data resilience through
+        misconfigured lifecycle policies or unauthorized actions.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN10.AR01
+          text: |
+            When a lifecycle policy is configured to transition objects to a
+            different storage class, the service MUST prevent transitions to
+            any storage class not included in an organization-defined list of
+            approved tiers.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Maintain a list of approved storage classes based on durability
+            and availability requirements. Configure service-level policies
+            to reject lifecycle rules targeting unapproved classes.
+          state: Active
+        - id: CCC.ObjStor.CN10.AR02
+          text: |
+            When a manual request is made to change an object's storage class
+            to a tier with lower durability or availability, the service MUST
+            require explicit approval from an identity with elevated
+            privileges.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Implement IAM policies that separate storage class modification
+            permissions from general object write permissions. Require
+            secondary authorization for downgrades.
+          state: Active
+        - id: CCC.ObjStor.CN10.AR03
+          text: |
+            When a storage class transition occurs, the service MUST publish
+            an auditable log entry including the identity that initiated the
+            transition, the source and destination classes, and the affected
+            objects.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Enable logging for all storage class transitions and integrate
+            with monitoring systems to detect unexpected tier changes.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+            - reference-id: DSP-17
+              remarks: Sensitive Data Protection
+            - reference-id: LOG-08
+              remarks: Log Records
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH03
+              remarks: Objects are Transitioned to a Lower-Durability Storage Class
+          reference-id: CCC.ObjStor.Threats
+        - entries:
+            - reference-id: CCC.Core.TH06
+              remarks: Data is Lost or Corrupted
+          reference-id: CCC.Core.Threats
+      state: Active
+    - id: CCC.ObjStor.CN11
+      title: Expire Noncurrent Object Versions
+      objective: |
+        Ensure that superseded and deleted object versions are permanently
+        removed after a bounded period, so that data users consider removed
+        does not remain readable indefinitely.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN11.AR01
+          text: |
+            When an object version becomes noncurrent, the service MUST
+            permanently delete it once an organization-defined retention
+            period for noncurrent versions has elapsed.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Configure a lifecycle rule on every versioned bucket that expires
+            noncurrent versions. Align the period with the recovery window
+            required by CCC.ObjStor.CN05 and any legal retention obligation.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH05
+              remarks: Deleted or Overwritten Object Versions Remain Readable
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN12
+      title: Restrict Cross-Origin Resource Sharing to Approved Origins
+      objective: |
+        Ensure that browsers may only make cross-origin requests to a bucket
+        from web origins the organization has approved. No provider rejects
+        such rules natively, so a policy-as-code check on bucket configuration
+        satisfies these requirements.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN12.AR01
+          text: |
+            When a cross-origin resource sharing rule is configured on a bucket,
+            the service MUST reject any rule whose allowed origin is a wildcard.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Enforce the restriction with a policy-as-code check on bucket CORS
+            configuration, since providers do not reject wildcard origins
+            natively.
+          state: Active
+        - id: CCC.ObjStor.CN12.AR02
+          text: |
+            When a cross-origin resource sharing rule is configured on a bucket,
+            the service MUST restrict the allowed origins to an
+            organization-defined allowlist.
+          applicability:
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Maintain the allowlist centrally and reject CORS configurations
+            that name origins outside it.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: IAM-01
+              remarks: IAM Policy and Procedures
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH07
+              remarks: Cross-Origin Requests are Permitted from Untrusted Origins
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN13
+      title: Bound the Period of Irrevocable Retention Locks
+      objective: |
+        Ensure that an irrevocable retention lock cannot commit the organization
+        to retaining data for longer than its retention policy permits. No
+        provider bounds the period natively, so a policy-as-code check on lock
+        requests satisfies this requirement.
+      group: Data
+      assessment-requirements:
+        - id: CCC.ObjStor.CN13.AR01
+          text: |
+            When an irrevocable retention lock is applied to a bucket or an
+            object, the service MUST reject a retention period that exceeds an
+            organization-defined maximum.
+          applicability:
+            - tlp-clear
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Derive the maximum from the records-retention schedule for the data
+            classification held in the bucket. Enforce it through a policy check
+            on lock requests, since providers accept any period natively.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-16
+              remarks: Data Retention and Deletion
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH09
+              remarks: Irrevocable Retention Prevents Required Deletion
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN14
+      title: Restrict Bucket Access to Organization-Owned Accounts
+      objective: |
+        Ensure that requests from within the trust perimeter only reach buckets
+        owned by accounts the organization controls, so that a reclaimed or
+        look-alike bucket name cannot receive or serve the organization's data.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN14.AR01
+          text: |
+            When a request to a bucket originates from within the trust
+            perimeter, the service MUST deny the request if the bucket is not
+            owned by an organization-approved account.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Use resource-owner conditions in access policies, service endpoint
+            or perimeter policies that name the approved accounts, and expected
+            bucket owner parameters on requests where the provider supports them.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: DSP-10
+              remarks: Sensitive Data Transfer
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH10
+              remarks: Deleted Bucket Names are Reclaimed by Other Tenants
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+    - id: CCC.ObjStor.CN15
+      title: Restrict Bucket Listing to Explicitly Authorized Identities
+      objective: |
+        Ensure that the set of object keys and listing metadata in a bucket is
+        disclosed only to identities explicitly granted list permission, since
+        keys and metadata may themselves carry sensitive information.
+      group: Access
+      assessment-requirements:
+        - id: CCC.ObjStor.CN15.AR01
+          text: |
+            When a request lists the objects in a bucket, the service MUST deny
+            the request unless the identity holds an explicit list permission on
+            that bucket.
+          applicability:
+            - tlp-green
+            - tlp-amber
+            - tlp-red
+          recommendation: |
+            Grant list permission separately from object read permission and
+            never through public or anonymous grants. Review signed URL and
+            shared access token scopes so that they do not include listing.
+          state: Active
+      guidelines:
+        - entries:
+            - reference-id: IAM-05
+              remarks: Least Privilege
+          reference-id: CCM
+      threats:
+        - entries:
+            - reference-id: CCC.ObjStor.TH11
+              remarks: Object Keys and Listing Metadata Expose Sensitive Information
+          reference-id: CCC.ObjStor.Threats
+      state: Active
+groups:
+    - id: Encryption
+      title: Encryption
+      description: |
+        The Encryption group covers entries related to protecting data
+        confidentiality and integrity through cryptographic mechanisms. This
+        includes encryption in transit and at rest, key management, and
+        certificate lifecycle management.
+    - id: Data
+      title: Data Resilience
+      description: |
+        The Data Resilience group covers entries related to ensuring data
+        availability, integrity, and sovereignty across its lifecycle. This
+        includes replication, backup, recovery, region restrictions, and
+        protection against data loss or corruption.
+    - id: Access
+      title: Access Control
+      description: |
+        The Access Control group covers entries related to authentication,
+        authorization, and trust perimeter enforcement. This includes
+        multi-factor authentication, least privilege access, network access
+        rules, and prevention of unauthorized access or reconnaissance.
+imports:
+    - entries:
+        - reference-id: CCC.Core.CN01
+          remarks: Encrypt Data for Transmission
+        - reference-id: CCC.Core.CN02
+          remarks: Encrypt Data for Storage
+        - reference-id: CCC.Core.CN03
+          remarks: Implement Multi-factor Authentication (MFA) for Access
+        - reference-id: CCC.Core.CN04
+          remarks: Log All Access and Changes
+        - reference-id: CCC.Core.CN05
+          remarks: Prevent Access from Untrusted Entities
+        - reference-id: CCC.Core.CN06
+          remarks: Restrict Deployments to Trust Perimeter
+        - reference-id: CCC.Core.CN07
+          remarks: Alert on Unusual Enumeration Activity
+        - reference-id: CCC.Core.CN08
+          remarks: Replicate Data to Multiple Locations
+        - reference-id: CCC.Core.CN09
+          remarks: Ensure Integrity of Access Logs
+        - reference-id: CCC.Core.CN10
+          remarks: Restrict Data Replication to Trust Perimeter
+        - reference-id: CCC.Core.CN11
+          remarks: Protect Encryption Keys
+        - reference-id: CCC.Core.CN14
+          remarks: Maintain Recent Backups
+        - reference-id: CCC.Core.CN16
+          remarks: Alert on Changes to Protective Configuration
+      reference-id: CCC.Core.Controls

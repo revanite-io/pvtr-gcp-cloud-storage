@@ -422,31 +422,15 @@ func TestNewVersionOnModification(t *testing.T) {
 
 // --- MfaDeleteSupported ---
 
-func TestMfaDeleteSupported(t *testing.T) {
-	tests := []struct {
-		name       string
-		payload    any
-		wantResult gemara.Result
-	}{
-		{
-			name:       "valid payload returns NeedsReview",
-			payload:    d.Payload{},
-			wantResult: gemara.NeedsReview,
-		},
-		{
-			name:       "wrong type returns Unknown",
-			payload:    "not a payload",
-			wantResult: gemara.Unknown,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, _, _ := MfaDeleteSupported(tt.payload)
-			if result != tt.wantResult {
-				t.Errorf("got %v, want %v", result, tt.wantResult)
-			}
-		})
-	}
+func TestMfaDeleteSubstitutesEnabled(t *testing.T) {
+	softDelete := &d.SoftDeleteData{RetentionDurationSeconds: 604800}
+	versioning := &d.VersioningData{Enabled: true}
+	runStepCases(t, MfaDeleteSubstitutesEnabled, []stepCase{
+		{"both enabled", d.Payload{SoftDelete: softDelete, Versioning: versioning}, gemara.NeedsReview, "is enabled"},
+		{"versioning off", d.Payload{SoftDelete: softDelete, Versioning: &d.VersioningData{}}, gemara.Failed, "Not enabled: object versioning"},
+		{"soft delete off", d.Payload{Versioning: versioning}, gemara.Failed, "Not enabled: soft delete"},
+		{"neither", d.Payload{}, gemara.Failed, "Not enabled: soft delete, object versioning"},
+	})
 }
 
 // --- MfaDeleteEnforced ---
@@ -615,4 +599,80 @@ func TestVersionsRetainedOnDeletion_Evidence(t *testing.T) {
 			}
 		})
 	}
+}
+
+// --- ObjStor CN08 to CN15 ---
+
+func TestPublicAccessPrevented(t *testing.T) {
+	runStepCases(t, PublicAccessPrevented, []stepCase{
+		{"enforced on the bucket", d.Payload{PublicAccess: &d.PublicAccessData{PreventionEnforced: true}}, gemara.Passed, "on the bucket"},
+		{"enforced by org policy", publicPayload(&d.ConstraintPolicy{Enforced: true}), gemara.Passed, "by constraints/storage.publicAccessPrevention"},
+		{"not enforced", publicPayload(&d.ConstraintPolicy{AllowAll: true}), gemara.Failed, "not enforced on the bucket or by"},
+		{"org policy unavailable", d.Payload{PublicAccess: &d.PublicAccessData{}}, gemara.NeedsReview, "could not tell"},
+		{"org policy depends on tags", publicPayload(&d.ConstraintPolicy{Enforced: true, Conditional: true}), gemara.NeedsReview, "could not tell"},
+	})
+}
+
+func TestPublicAccessPreventionCannotBeDisabled(t *testing.T) {
+	onBucket := publicPayload(&d.ConstraintPolicy{})
+	onBucket.PublicAccess.PreventionEnforced = true
+	runStepCases(t, PublicAccessPreventionCannotBeDisabled, []stepCase{
+		{"enforced by org policy", publicPayload(&d.ConstraintPolicy{Enforced: true}), gemara.Passed, "whatever the bucket's own setting"},
+		{"enforced on the bucket only", onBucket, gemara.Failed, "can turn public access prevention off"},
+		{"org policy unavailable", d.Payload{}, gemara.NeedsReview, "could not tell"},
+	})
+	runStepCases(t, PublicAccessPreventionChangeApproved, []stepCase{
+		{"enforced by org policy", publicPayload(&d.ConstraintPolicy{Enforced: true}), gemara.Passed, ""},
+		{"enforced on the bucket only", onBucket, gemara.NeedsReview, "needs approval"},
+	})
+}
+
+func TestStorageClassTransitions(t *testing.T) {
+	moving := d.Payload{Lifecycle: &d.LifecycleData{TransitionClasses: []string{"NEARLINE", "COLDLINE"}}}
+	runStepCases(t, TransitionClassesReview, []stepCase{
+		{"no transitions", d.Payload{Lifecycle: &d.LifecycleData{}}, gemara.NotApplicable, ""},
+		{"transitions are listed", moving, gemara.NeedsReview, "NEARLINE, COLDLINE"},
+		{"no data", d.Payload{}, gemara.Unknown, ""},
+	})
+	runStepCases(t, ClassTransitionsLogged, []stepCase{
+		{"manual changes only", d.Payload{Lifecycle: &d.LifecycleData{}}, gemara.NeedsReview, "DATA_WRITE"},
+		{"lifecycle changes", moving, gemara.NeedsReview, "Usage logs are off"},
+	})
+}
+
+func TestNoncurrentVersionsExpire(t *testing.T) {
+	with := func(versioning bool, lifecycle d.LifecycleData) d.Payload {
+		return d.Payload{Versioning: &d.VersioningData{Enabled: versioning}, Lifecycle: &lifecycle}
+	}
+	runStepCases(t, NoncurrentVersionsExpire, []stepCase{
+		{"expiry rule", with(true, d.LifecycleData{NoncurrentExpiryDays: 30}), gemara.Passed, "30 day(s)"},
+		{"expiry rule next to a narrower one", with(true, d.LifecycleData{NoncurrentExpiryDays: 30, OtherNoncurrentDeleteRules: 1}), gemara.Passed, ""},
+		{"only narrower rules", with(true, d.LifecycleData{OtherNoncurrentDeleteRules: 2}), gemara.NeedsReview, "2 lifecycle rule(s)"},
+		{"no rule", with(true, d.LifecycleData{}), gemara.Failed, "kept forever"},
+		{"versioning off", with(false, d.LifecycleData{}), gemara.NotApplicable, ""},
+		{"no data", d.Payload{}, gemara.Unknown, ""},
+	})
+}
+
+func TestCorsOrigins(t *testing.T) {
+	listed := d.Payload{CORSOrigins: []string{"https://a.example", "https://b.example"}}
+	wildcard := d.Payload{CORSOrigins: []string{"https://a.example", "*"}}
+	runStepCases(t, CorsWildcardOriginAbsent, []stepCase{
+		{"no rules", d.Payload{}, gemara.NotApplicable, ""},
+		{"wildcard", wildcard, gemara.Failed, "(*)"},
+		{"listed origins", listed, gemara.Passed, "https://a.example, https://b.example"},
+	})
+	runStepCases(t, CorsOriginsReview, []stepCase{
+		{"no rules", d.Payload{}, gemara.NotApplicable, ""},
+		{"wildcard", wildcard, gemara.Failed, ""},
+		{"listed origins", listed, gemara.NeedsReview, "allowlist"},
+	})
+}
+
+func TestRetentionLockPeriodReview(t *testing.T) {
+	runStepCases(t, RetentionLockPeriodReview, []stepCase{
+		{"no lock", d.Payload{Retention: &d.RetentionData{RetentionPeriodSeconds: 86400}}, gemara.NotApplicable, ""},
+		{"locked", d.Payload{Retention: &d.RetentionData{RetentionPeriodSeconds: 90 * 86400, IsLocked: true}}, gemara.NeedsReview, "90.0 day(s)"},
+		{"object retention", d.Payload{ObjectRetentionEnabled: true}, gemara.NeedsReview, "their own locked retention"},
+	})
 }
