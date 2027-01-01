@@ -152,8 +152,11 @@ func TestEncryptionSteps(t *testing.T) {
 	})
 	runStepCases(t, CustomerManagedKeyUsed, []stepCase{
 		{"Google-managed", d.Payload{}, gemara.Failed, ""},
-		{"CMEK", cmek, gemara.Passed, "cryptoKeys/k"},
+		{"CMEK", cmek, gemara.Passed, "cryptoKeys/k by default. The plugin checked only the default key"},
 	})
+	if _, _, confidence := CustomerManagedKeyUsed(cmek); confidence != gemara.Medium {
+		t.Errorf("CMEK confidence: got %v, want Medium", confidence)
+	}
 	runStepCases(t, KeyRotationReview, []stepCase{
 		{"Google-managed", d.Payload{}, gemara.NeedsReview, "Google-managed keys"},
 		{"CMEK", cmek, gemara.NeedsReview, "cryptoKeys/k"},
@@ -170,7 +173,7 @@ func TestLoggingSteps(t *testing.T) {
 	}
 	runStepCases(t, LogsKeptElsewhere, []stepCase{
 		{"own bucket", with("b"), gemara.Failed, ""},
-		{"another bucket", with("logs"), gemara.Passed, "logs"},
+		{"another bucket", with("logs"), gemara.NeedsReview, "another bucket, logs, and audit logs go to Cloud Logging. Confirm that no log sink"},
 		{"off", d.Payload{BucketName: "b"}, gemara.NeedsReview, "log sink"},
 	})
 	runStepCases(t, DataChangesLogged, []stepCase{

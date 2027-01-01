@@ -214,7 +214,8 @@ func CustomerManagedKeyUsed(payloadData any) (result gemara.Result, message stri
 	if payload.Encryption == nil {
 		return gemara.Failed, "The bucket has no default customer-managed key, so new objects are encrypted with Google-managed keys", gemara.High
 	}
-	return gemara.Passed, "New objects are encrypted with " + defaultKey(payload) + " by default", gemara.High
+	// Writers can choose another key, and older objects keep the key they had.
+	return gemara.Passed, "New objects are encrypted with " + defaultKey(payload) + " by default. The plugin checked only the default key, not the keys of existing objects or whether a request can use another key", gemara.Medium
 }
 
 // KeyRotationReview covers the age of the active key version.
@@ -348,7 +349,8 @@ func EnumerationAlertsReview(payloadData any) (result gemara.Result, message str
 	return manualReview(payloadData, "The plugin does not read Security Command Center or Cloud Monitoring. Confirm that one of them sends an alert when someone enumerates the bucket")
 }
 
-// LogsKeptElsewhere verifies that the bucket does not store its own usage logs.
+// LogsKeptElsewhere fails when the bucket stores its own usage logs. It never
+// passes, because a log sink could still export audit logs to the bucket.
 func LogsKeptElsewhere(payloadData any) (result gemara.Result, message string, confidence gemara.ConfidenceLevel) {
 	payload, message := reusable_steps.VerifyPayload(payloadData)
 	if message != "" {
@@ -360,8 +362,7 @@ func LogsKeptElsewhere(payloadData any) (result gemara.Result, message string, c
 	if payload.Logging.LogBucket == payload.BucketName {
 		return gemara.Failed, "The bucket stores its own usage logs, so whoever can read or delete its objects can do the same to the logs", gemara.High
 	}
-	// A log sink could still export audit logs to this bucket.
-	return gemara.Passed, "Usage logs go to another bucket, " + payload.Logging.LogBucket + ", and audit logs go to Cloud Logging", gemara.Medium
+	return gemara.NeedsReview, "Usage logs go to another bucket, " + payload.Logging.LogBucket + ", and audit logs go to Cloud Logging. Confirm that no log sink writes this bucket's audit logs to the bucket itself", confidence
 }
 
 // LogSettingChangeReview covers turning logs off or sending them elsewhere.
