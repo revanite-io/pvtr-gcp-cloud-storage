@@ -2,6 +2,7 @@ package data
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -545,5 +546,131 @@ func TestLoadWithOptions_ObjectVersionListErrorLeavesNil(t *testing.T) {
 	}
 	if result.(Payload).ObjectVersions != nil {
 		t.Error("ObjectVersions should be nil when listing fails")
+	}
+}
+
+// --- Organization Policy constraints for the Core controls ---
+
+func orgPolicyWithRules(rules ...*orgpolicypb.PolicySpec_PolicyRule) *orgpolicypb.Policy {
+	return &orgpolicypb.Policy{Spec: &orgpolicypb.PolicySpec{Rules: rules}}
+}
+
+func enforceRule(enforce bool) *orgpolicypb.PolicySpec_PolicyRule {
+	return &orgpolicypb.PolicySpec_PolicyRule{Kind: &orgpolicypb.PolicySpec_PolicyRule_Enforce{Enforce: enforce}}
+}
+
+func TestLoadWithOptions_OrgPolicyPerConstraint(t *testing.T) {
+	conditional := enforceRule(true)
+	message := conditional.ProtoReflect()
+	message.Mutable(message.Descriptor().Fields().ByName("condition")) // sets an empty condition
+	mock := &mockOrgPolicyClient{
+		err: status.Error(codes.NotFound, "no policy"),
+		policies: map[string]*orgpolicypb.Policy{
+			"storage.secureHttpTransport":    orgPolicyWithRules(enforceRule(true)),
+			"storage.publicAccessPrevention": orgPolicyWithRules(conditional, enforceRule(false)),
+			"gcp.resourceLocations": orgPolicyWithRules(&orgpolicypb.PolicySpec_PolicyRule{
+				Kind: &orgpolicypb.PolicySpec_PolicyRule_Values{Values: &orgpolicypb.PolicySpec_PolicyRule_StringValues{
+					AllowedValues: []string{"in:us-locations"},
+				}},
+			}),
+		},
+		errs: map[string]error{"gcp.restrictTLSVersion": status.Error(codes.PermissionDenied, "denied")},
+	}
+
+	result, err := LoadWithOptions(testConfig("my-bucket"), orgPolicyTestOptions(mock)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := result.(Payload).OrgPolicy
+	want := &OrgPolicyData{
+		RestrictCmekCryptoKeyProjects: &ConstraintPolicy{AllowAll: true},
+		ResourceLocations:             &ConstraintPolicy{AllowedValues: []string{"in:us-locations"}},
+		RestrictTLSCipherSuites:       &ConstraintPolicy{AllowAll: true},
+		SecureHTTPTransport:           &ConstraintPolicy{Enforced: true},
+		PublicAccessPrevention:        &ConstraintPolicy{Enforced: true, Conditional: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+// --- Public access, lifecycle, CORS, object retention and location ---
+
+func TestLoadWithOptions_BucketSettings(t *testing.T) {
+	attrs := newMockAttrs()
+	attrs.Location = "US"
+	attrs.LocationType = "dual-region"
+	attrs.CustomPlacementConfig = &storage.CustomPlacementConfig{DataLocations: []string{"US-EAST1", "US-WEST1"}}
+	attrs.PublicAccessPrevention = storage.PublicAccessPreventionInherited
+	attrs.ACL = []storage.ACLRule{
+		{Entity: storage.AllUsers, Role: storage.RoleReader},
+		{Entity: "user-someone@example.com", Role: storage.RoleOwner},
+	}
+	attrs.DefaultObjectACL = []storage.ACLRule{{Entity: storage.AllAuthenticatedUsers, Role: storage.RoleReader}}
+	attrs.CORS = []storage.CORS{{Origins: []string{"https://a.example"}}, {Origins: []string{"*"}}}
+	attrs.ObjectRetentionMode = "Enabled"
+
+	result, err := LoadWithOptions(testConfig("my-bucket"), WithStorageClient(&mockStorageClient{defaultResp: attrs}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := result.(Payload)
+	if want := (&PublicAccessData{PublicACLGrants: []PublicACLGrant{
+		{Entity: "allUsers", Role: "READER"},
+		{Entity: "allAuthenticatedUsers", Role: "READER", DefaultObject: true},
+	}}); !reflect.DeepEqual(payload.PublicAccess, want) {
+		t.Errorf("PublicAccess = %+v, want %+v", payload.PublicAccess, want)
+	}
+	if want := []string{"https://a.example", "*"}; !reflect.DeepEqual(payload.CORSOrigins, want) {
+		t.Errorf("CORSOrigins = %v, want %v", payload.CORSOrigins, want)
+	}
+	if want := []string{"US-EAST1", "US-WEST1"}; payload.LocationType != "dual-region" || !reflect.DeepEqual(payload.DataLocations, want) {
+		t.Errorf("location = %s %v", payload.LocationType, payload.DataLocations)
+	}
+	if !payload.ObjectRetentionEnabled {
+		t.Error("ObjectRetentionEnabled = false, want true")
+	}
+
+	attrs.PublicAccessPrevention = storage.PublicAccessPreventionEnforced
+	if !fetchPublicAccess(attrs).PreventionEnforced {
+		t.Error("PreventionEnforced = false, want true")
+	}
+}
+
+func TestFetchLifecycle(t *testing.T) {
+	deleteWhen := func(condition storage.LifecycleCondition) storage.LifecycleRule {
+		return storage.LifecycleRule{Action: storage.LifecycleAction{Type: storage.DeleteAction}, Condition: condition}
+	}
+	moveTo := func(class string) storage.LifecycleRule {
+		return storage.LifecycleRule{Action: storage.LifecycleAction{Type: storage.SetStorageClassAction, StorageClass: class}}
+	}
+	tests := []struct {
+		name      string
+		rules     []storage.LifecycleRule
+		autoclass *storage.Autoclass
+		want      LifecycleData
+	}{
+		{"none", nil, nil, LifecycleData{}},
+		{"transitions", []storage.LifecycleRule{moveTo("NEARLINE"), moveTo("ARCHIVE")}, nil, LifecycleData{TransitionClasses: []string{"NEARLINE", "ARCHIVE"}}},
+		{"autoclass", nil, &storage.Autoclass{Enabled: true, TerminalStorageClass: "ARCHIVE"}, LifecycleData{TransitionClasses: []string{"Autoclass down to ARCHIVE"}}},
+		{"autoclass off", nil, &storage.Autoclass{}, LifecycleData{}},
+		{"shortest noncurrent age counts", []storage.LifecycleRule{
+			deleteWhen(storage.LifecycleCondition{DaysSinceNoncurrentTime: 90}),
+			deleteWhen(storage.LifecycleCondition{DaysSinceNoncurrentTime: 30, Liveness: storage.Archived}),
+		}, nil, LifecycleData{NoncurrentExpiryDays: 30}},
+		{"further conditions", []storage.LifecycleRule{
+			deleteWhen(storage.LifecycleCondition{DaysSinceNoncurrentTime: 30, MatchesPrefix: []string{"tmp/"}}),
+			deleteWhen(storage.LifecycleCondition{NumNewerVersions: 3}),
+			deleteWhen(storage.LifecycleCondition{AgeInDays: 365}),
+		}, nil, LifecycleData{OtherNoncurrentDeleteRules: 3}},
+		{"live objects only", []storage.LifecycleRule{deleteWhen(storage.LifecycleCondition{AgeInDays: 365, Liveness: storage.Live})}, nil, LifecycleData{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := fetchLifecycle(&storage.BucketAttrs{Lifecycle: storage.Lifecycle{Rules: tt.rules}, Autoclass: tt.autoclass})
+			if !reflect.DeepEqual(*got, tt.want) {
+				t.Errorf("got %+v, want %+v", *got, tt.want)
+			}
+		})
 	}
 }

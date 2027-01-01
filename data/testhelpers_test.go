@@ -2,6 +2,7 @@ package data
 
 import (
 	"context"
+	"path"
 	"time"
 
 	"cloud.google.com/go/orgpolicy/apiv2/orgpolicypb"
@@ -12,9 +13,19 @@ import (
 type mockOrgPolicyClient struct {
 	policy *orgpolicypb.Policy
 	err    error
+	// Per-constraint answers, such as "gcp.resourceLocations"
+	policies map[string]*orgpolicypb.Policy
+	errs     map[string]error
 }
 
 func (m *mockOrgPolicyClient) GetEffectivePolicy(ctx context.Context, name string) (*orgpolicypb.Policy, error) {
+	constraint := path.Base(name)
+	if err, ok := m.errs[constraint]; ok {
+		return nil, err
+	}
+	if policy, ok := m.policies[constraint]; ok {
+		return policy, nil
+	}
 	if m.err != nil {
 		return nil, m.err
 	}

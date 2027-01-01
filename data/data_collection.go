@@ -44,10 +44,55 @@ type Payload struct {
 	// Nil when versioning is disabled or the sample could not be listed.
 	ObjectVersions *ObjectVersionsData
 
+	// Settings and grants that decide whether the bucket can be public
+	PublicAccess *PublicAccessData
+
+	// Lifecycle rules and Autoclass
+	Lifecycle *LifecycleData
+
+	// Every origin named in the bucket's CORS rules
+	CORSOrigins []string
+
+	// True when objects can carry their own retention, besides the bucket's
+	ObjectRetentionEnabled bool
+
 	// Resource metadata
-	BucketName string
-	Location   string
-	Labels     map[string]string
+	BucketName    string
+	Location      string
+	LocationType  string   // "region", "dual-region", "multi-region" or "zone"
+	DataLocations []string // the two regions of a configurable dual-region
+	Labels        map[string]string
+}
+
+// PublicAccessData contains what the bucket itself says about public access.
+// The storage.publicAccessPrevention constraint can also enforce prevention.
+type PublicAccessData struct {
+	PreventionEnforced bool
+	PublicACLGrants    []PublicACLGrant
+}
+
+// PublicACLGrant is an ACL entry for allUsers or allAuthenticatedUsers.
+type PublicACLGrant struct {
+	Entity string
+	Role   string
+
+	// True for an entry of the bucket's default object ACL, which new
+	// objects get, and false for one of the bucket's own ACL.
+	DefaultObject bool
+}
+
+// LifecycleData summarizes the bucket's lifecycle rules and Autoclass.
+type LifecycleData struct {
+	// Storage classes that rules or Autoclass move objects to
+	TransitionClasses []string
+
+	// Days after which a rule deletes every noncurrent version, or 0 if no
+	// rule does that by noncurrent age alone
+	NoncurrentExpiryDays int64
+
+	// Delete rules that reach noncurrent versions in some other way, such as
+	// by prefix or by the number of newer versions
+	OtherNoncurrentDeleteRules int
 }
 
 // ObjectVersionsData summarizes a sample of the bucket's object generations.
@@ -60,14 +105,27 @@ type ObjectVersionsData struct {
 	DeletedRetained     int // object names with only noncurrent generations (deleted but retained)
 }
 
-// OrgPolicyData contains effective Organization Policy constraints.
+// OrgPolicyData contains effective Organization Policy constraints. Each one
+// is nil when it could not be fetched.
 type OrgPolicyData struct {
-	// Effective policy for constraints/gcp.restrictCmekCryptoKeyProjects
-	RestrictCmekCryptoKeyProjects *ConstraintPolicy
+	RestrictCmekCryptoKeyProjects *ConstraintPolicy // gcp.restrictCmekCryptoKeyProjects
+	ResourceLocations             *ConstraintPolicy // gcp.resourceLocations
+	RestrictTLSVersion            *ConstraintPolicy // gcp.restrictTLSVersion
+	RestrictTLSCipherSuites       *ConstraintPolicy // gcp.restrictTLSCipherSuites
+	SecureHTTPTransport           *ConstraintPolicy // storage.secureHttpTransport
+	PublicAccessPrevention        *ConstraintPolicy // storage.publicAccessPrevention
 }
 
-// ConstraintPolicy summarizes an effective list-constraint policy.
+// ConstraintPolicy summarizes an effective policy. Enforced belongs to boolean
+// constraints, the allowed and denied values to list constraints.
 type ConstraintPolicy struct {
+	Enforced bool
+
+	// Conditional reports that a rule applies only to resources with certain
+	// tags. The plugin does not read the bucket's tags, so it cannot tell
+	// whether such a rule applies.
+	Conditional bool
+
 	AllowAll      bool
 	DenyAll       bool
 	AllowedValues []string
@@ -168,6 +226,10 @@ func LoadWithOptions(cfg *config.Config, opts ...Option) (any, error) {
 	}
 
 	payload.Location = attrs.Location
+	payload.LocationType = attrs.LocationType
+	if attrs.CustomPlacementConfig != nil {
+		payload.DataLocations = attrs.CustomPlacementConfig.DataLocations
+	}
 	payload.Labels = attrs.Labels
 
 	// Versioning
@@ -186,6 +248,14 @@ func LoadWithOptions(cfg *config.Config, opts ...Option) (any, error) {
 	payload.UniformAccess = &UniformAccessData{
 		Enabled: attrs.UniformBucketLevelAccess.Enabled,
 	}
+
+	// Public access, lifecycle, CORS and object retention
+	payload.PublicAccess = fetchPublicAccess(attrs)
+	payload.Lifecycle = fetchLifecycle(attrs)
+	for _, rule := range attrs.CORS {
+		payload.CORSOrigins = append(payload.CORSOrigins, rule.Origins...)
+	}
+	payload.ObjectRetentionEnabled = attrs.ObjectRetentionMode != ""
 
 	// Access logging
 	payload.Logging = fetchLogging(ctx, options.storageClient, attrs)
@@ -251,28 +321,34 @@ func fetchOrgPolicy(ctx context.Context, client OrgPolicyClient, projectNumber u
 		return nil
 	}
 
-	name := fmt.Sprintf("projects/%d/policies/gcp.restrictCmekCryptoKeyProjects", projectNumber)
-	policy, err := client.GetEffectivePolicy(ctx, name)
-	if err != nil {
+	fetch := func(constraint string) *ConstraintPolicy {
+		name := fmt.Sprintf("projects/%d/policies/%s", projectNumber, constraint)
+		policy, err := client.GetEffectivePolicy(ctx, name)
 		// A constraint that has never been configured anywhere in the
-		// hierarchy comes back NotFound; that means its default applies,
-		// which for restrictCmekCryptoKeyProjects is allow-all.
-		if status.Code(err) == codes.NotFound {
-			return &OrgPolicyData{
-				RestrictCmekCryptoKeyProjects: &ConstraintPolicy{AllowAll: true},
-			}
+		// hierarchy comes back NotFound; that means its default applies.
+		if err != nil && status.Code(err) != codes.NotFound {
+			return nil
 		}
+		return summarizePolicy(policy)
+	}
+
+	policies := OrgPolicyData{
+		RestrictCmekCryptoKeyProjects: fetch("gcp.restrictCmekCryptoKeyProjects"),
+		ResourceLocations:             fetch("gcp.resourceLocations"),
+		RestrictTLSVersion:            fetch("gcp.restrictTLSVersion"),
+		RestrictTLSCipherSuites:       fetch("gcp.restrictTLSCipherSuites"),
+		SecureHTTPTransport:           fetch("storage.secureHttpTransport"),
+		PublicAccessPrevention:        fetch("storage.publicAccessPrevention"),
+	}
+	if policies == (OrgPolicyData{}) {
 		return nil
 	}
-
-	return &OrgPolicyData{
-		RestrictCmekCryptoKeyProjects: summarizePolicy(policy),
-	}
+	return &policies
 }
 
-// summarizePolicy flattens an effective list-constraint policy's rules into
-// a ConstraintPolicy. An effective policy with no rules applies the
-// constraint's default, which for restrictCmekCryptoKeyProjects is allow-all.
+// summarizePolicy flattens an effective policy's rules into a ConstraintPolicy.
+// A policy with no rules applies the constraint's default, which for all the
+// constraints read here is to allow everything and enforce nothing.
 func summarizePolicy(policy *orgpolicypb.Policy) *ConstraintPolicy {
 	summary := &ConstraintPolicy{}
 	if policy == nil || policy.GetSpec() == nil || len(policy.GetSpec().GetRules()) == 0 {
@@ -281,6 +357,12 @@ func summarizePolicy(policy *orgpolicypb.Policy) *ConstraintPolicy {
 	}
 
 	for _, rule := range policy.GetSpec().GetRules() {
+		if rule.GetCondition() != nil {
+			summary.Conditional = true
+		}
+		if rule.GetEnforce() {
+			summary.Enforced = true
+		}
 		if rule.GetAllowAll() {
 			summary.AllowAll = true
 		}
@@ -321,6 +403,59 @@ func fetchSoftDelete(attrs *storage.BucketAttrs) *SoftDeleteData {
 	return &SoftDeleteData{
 		RetentionDurationSeconds: int64(attrs.SoftDeletePolicy.RetentionDuration.Seconds()),
 	}
+}
+
+func fetchPublicAccess(attrs *storage.BucketAttrs) *PublicAccessData {
+	access := &PublicAccessData{
+		PreventionEnforced: attrs.PublicAccessPrevention == storage.PublicAccessPreventionEnforced,
+	}
+	// Cloud Storage leaves the ACLs out when uniform bucket-level access is on
+	// or the caller lacks storage.buckets.getIamPolicy.
+	collect := func(rules []storage.ACLRule, defaultObject bool) {
+		for _, rule := range rules {
+			if rule.Entity == storage.AllUsers || rule.Entity == storage.AllAuthenticatedUsers {
+				access.PublicACLGrants = append(access.PublicACLGrants, PublicACLGrant{
+					Entity: string(rule.Entity), Role: string(rule.Role), DefaultObject: defaultObject,
+				})
+			}
+		}
+	}
+	collect(attrs.ACL, false)
+	collect(attrs.DefaultObjectACL, true)
+	return access
+}
+
+func fetchLifecycle(attrs *storage.BucketAttrs) *LifecycleData {
+	lifecycle := &LifecycleData{}
+	for _, rule := range attrs.Lifecycle.Rules {
+		condition := rule.Condition
+		switch rule.Action.Type {
+		case storage.SetStorageClassAction:
+			lifecycle.TransitionClasses = append(lifecycle.TransitionClasses, rule.Action.StorageClass)
+		case storage.DeleteAction:
+			if condition.Liveness == storage.Live {
+				continue
+			}
+			// All conditions of a rule must hold, so any other one leaves
+			// some noncurrent versions in place.
+			onlyAge := condition.DaysSinceNoncurrentTime > 0 && !condition.AllObjects &&
+				condition.AgeInDays == 0 && condition.DaysSinceCustomTime == 0 && condition.NumNewerVersions == 0 &&
+				condition.CreatedBefore.IsZero() && condition.CustomTimeBefore.IsZero() && condition.NoncurrentTimeBefore.IsZero() &&
+				len(condition.MatchesPrefix) == 0 && len(condition.MatchesSuffix) == 0 && len(condition.MatchesStorageClasses) == 0
+			days := lifecycle.NoncurrentExpiryDays
+			switch {
+			case !onlyAge:
+				lifecycle.OtherNoncurrentDeleteRules++
+			case days == 0 || condition.DaysSinceNoncurrentTime < days:
+				lifecycle.NoncurrentExpiryDays = condition.DaysSinceNoncurrentTime
+			}
+		}
+	}
+	if attrs.Autoclass != nil && attrs.Autoclass.Enabled {
+		// Autoclass moves unread objects step by step down to its last class.
+		lifecycle.TransitionClasses = append(lifecycle.TransitionClasses, "Autoclass down to "+attrs.Autoclass.TerminalStorageClass)
+	}
+	return lifecycle
 }
 
 func fetchLogging(ctx context.Context, client StorageClient, attrs *storage.BucketAttrs) *LoggingData {
