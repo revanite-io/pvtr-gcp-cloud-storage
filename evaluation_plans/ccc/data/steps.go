@@ -139,6 +139,9 @@ func RetentionPolicyLocked(payloadData any) (result gemara.Result, message strin
 	}
 
 	if payload.Retention == nil {
+		if payload.ObjectRetentionEnabled {
+			return gemara.NeedsReview, "The bucket has no retention policy, and objects can have their own locked retention, which the plugin does not read", confidence
+		}
 		return gemara.Failed, "No retention policy is configured, so there is no locked policy", confidence
 	}
 
